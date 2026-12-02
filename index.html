@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ByCare — Gestión y Liquidación de Servicios</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #eef4fb;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bycare-gradient {
+      background: linear-gradient(135deg, #0b4f9f 0%, #1565c0 55%, #1e88e5 100%);
+    }
+    .bycare-card {
+      box-shadow: 0 10px 28px -6px rgba(13, 71, 161, 0.14), 0 4px 12px -4px rgba(13, 71, 161, 0.08);
+    }
+    input:read-only {
+      background-color: #f4f7fb;
+      color: #334155;
+      cursor: default;
+    }
+    input:not(:read-only):focus, select:focus {
+      outline: none;
+      border-color: #1565c0;
+      box-shadow: 0 0 0 3px rgba(21, 101, 192, 0.18);
+    }
+    /* Animación sutil para alertas */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade {
+      animation: fadeIn 0.22s ease-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 pb-10">
+
+  <!-- Barra Superior Corporativa Azul -->
+  <header class="bycare-gradient text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-lg mx-auto px-4 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- Logo SVG ByCare Azul/Blanco -->
+        <div class="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm border border-white/25 flex items-center justify-center shadow-inner">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight leading-none">ByCare</h1>
+          <p class="text-[11px] text-blue-100 font-medium mt-0.5">Liquidación de Servicios</p>
+        </div>
+      </div>
+
+      <!-- Botón Modo Admin (Candado) -->
+      <button id="btnAdminLock" type="button" title="Modo Administrador (Desbloquear Hora Fin)"
+        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold transition">
+        <span id="lockIcon">🔒</span>
+        <span id="lockLabel">Hora Fija</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-3.5 pt-4 space-y-4">
+
+    <!-- Notificaciones / Diagnóstico -->
+    <div id="toastBanner" class="hidden rounded-xl px-4 py-3 text-xs font-medium border animate-fade"></div>
+
+    <!-- Panel de Escaneo QR -->
+    <section id="scannerPanel" class="bg-white rounded-2xl p-4 bycare-card border border-blue-100">
+      <div class="grid grid-cols-3 gap-2">
+        <!-- 1. Cámara en vivo -->
+        <button id="btnStartCamera" type="button"
+          class="bycare-gradient hover:opacity-95 active:scale-[0.99] text-white font-semibold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 shadow-sm transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
+          </svg>
+          <span>Cámara QR</span>
+        </button>
+
+        <!-- 2. Foto QR (Cámara nativa del celular sin restricciones WebRTC) -->
+        <label for="inputNativePhoto"
+          class="cursor-pointer bg-blue-50 hover:bg-blue-100 active:scale-[0.99] text-[#0b4f9f] border border-blue-200 font-semibold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+            <circle cx="12" cy="13" r="3"/>
+          </svg>
+          <span>Foto / Galería</span>
+          <input id="inputNativePhoto" type="file" accept="image/*" capture="environment" class="hidden" />
+        </label>
+
+        <!-- 3. Pegar / Simular QR -->
+        <button id="btnOpenManualQR" type="button"
+          class="bg-slate-50 hover:bg-slate-100 active:scale-[0.99] text-slate-700 border border-slate-200 font-semibold py-2.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center gap-1 transition">
+          <svg class="w-5 h-5 text-[#1565c0]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          <span>Texto QR</span>
+        </button>
+      </div>
+
+      <!-- Visor de Cámara en Vivo -->
+      <div id="cameraWrapper" class="hidden mt-3 rounded-xl overflow-hidden border-2 border-[#1565c0] bg-slate-900 relative">
+        <div id="qrReader" class="w-full"></div>
+        <div class="p-2 bg-slate-900 flex justify-between items-center">
+          <span class="text-[11px] text-blue-200">Apunta al código QR del servicio</span>
+          <button id="btnStopCamera" type="button" class="px-3 py-1 rounded-lg bg-red-600 text-white text-xs font-semibold">
+            Cerrar Cámara
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Comprobante / Tarjeta Principal (Capturable como Imagen) -->
+    <section id="receiptCard" class="bg-white rounded-2xl p-5 bycare-card border border-blue-100 space-y-4">
+      <!-- Encabezado interno visible en captura -->
+      <div class="flex items-center justify-between border-b border-blue-100 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bycare-gradient flex items-center justify-center text-white font-bold text-sm">
+            B
+          </div>
+          <div>
+            <h2 class="text-sm font-extrabold text-[#0b4f9f] tracking-tight">COMPROBANTE BYCARE</h2>
+            <p id="receiptTimestamp" class="text-[11px] text-slate-400">Listo para liquidar</p>
+          </div>
+        </div>
+        <span id="badgeTipo" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-[#1565c0] border border-blue-200">
+          Tarifa 1
+        </span>
+      </div>
+
+      <!-- Datos del Servicio -->
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">N° Servicio</label>
+          <input id="ctServicio" type="text" readonly placeholder="---"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold text-[#0b4f9f]" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tipo Servicio</label>
+          <select id="ctTipoServicio"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 bg-white">
+            <option value="1">Tipo 1</option>
+            <option value="2">Tipo 2</option>
+            <option value="3">Tipo 3</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Cliente</label>
+          <input id="ctCliente" type="text" readonly placeholder="Nombre del cliente"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Acompañante / Técnico</label>
+          <input id="ctAcompanante" type="text" readonly placeholder="Asignado"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium" />
+        </div>
+      </div>
+
+      <!-- Tiempos y Duración -->
+      <div class="bg-blue-50/70 rounded-xl p-3 border border-blue-100 grid grid-cols-3 gap-2.5">
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-[#0b4f9f] mb-1">Hora Inicio</label>
+          <input id="ctHoraInicio" type="text" readonly placeholder="00:00"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 text-sm font-bold text-center" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-[#0b4f9f] mb-1">Hora Fin</label>
+          <input id="ctHoraFin" type="text" readonly placeholder="00:00"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 text-sm font-bold text-center transition" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold uppercase text-[#0b4f9f] mb-1">Duración (h)</label>
+          <input id="ctDuracion" type="text" readonly placeholder="0"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-blue-200 text-sm font-extrabold text-[#1565c0] text-center" />
+        </div>
+      </div>
+
+      <!-- Tarifas, Descuento y Adicionales -->
+      <div class="space-y-2.5">
+        <div id="rowTarifa" class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tarifa Aplicada</label>
+            <input id="ctTarifaAplicada" type="text" readonly placeholder="$ 0"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+          </div>
+          <div id="rowDescuento">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Descuento</label>
+            <input id="ctDescuento" type="text" readonly placeholder="0%"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-emerald-700" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div id="boxRecargo">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Recargo ($)</label>
+            <input id="ctRecargo" type="text" inputmode="numeric" placeholder="0"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white" />
+          </div>
+          <div id="boxNeumaticos">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Neumáticos</label>
+            <input id="ctNeumaticos" type="number" min="0" step="1" placeholder="0"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white" />
+          </div>
+          <div id="boxLinkCadena">
+            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Link Cadena</label>
+            <input id="ctLinkCadena" type="number" min="0" step="1" placeholder="0"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Total a Pagar -->
+      <div class="bycare-gradient rounded-2xl p-4 text-white flex items-center justify-between shadow-md">
+        <div>
+          <span class="block text-[11px] uppercase tracking-wider text-blue-100 font-semibold">Total a Pagar</span>
+          <span id="alertaRecalculo" class="hidden text-[11px] text-amber-200 font-semibold">⚠ Presiona Recalcular</span>
+        </div>
+        <div class="text-right">
+          <span class="text-2xl sm:text-3xl font-extrabold tracking-tight" id="ctValorDisplay">$ 0</span>
+        </div>
+      </div>
+
+      <!-- Botones de Acción (Se ocultan automáticamente durante la captura) -->
+      <div id="actionButtons" class="grid grid-cols-2 gap-3 pt-1">
+        <button id="btnEscanearRecalcular" type="button"
+          class="bg-blue-50 hover:bg-blue-100 active:scale-[0.99] text-[#0b4f9f] border border-blue-200 font-bold py-3 px-4 rounded-xl text-sm flex items-center justify-center gap-2 transition select-none">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Recalcular</span>
+        </button>
+
+        <button id="btnEnviar" type="button" disabled
+          class="bycare-gradient disabled:opacity-45 disabled:cursor-not-allowed hover:opacity-95 active:scale-[0.99] text-white font-bold py-3 px-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+          </svg>
+          <span>Enviar</span>
+        </button>
+      </div>
+    </section>
+
+    <p class="text-center text-[11px] text-slate-400">
+      Mantén presionado <strong>Recalcular</strong> o toca el candado superior para editar Hora Fin (Clave Admin).
+    </p>
+  </main>
+
+  <!-- Modal Contraseña Admin -->
+  <div id="modalAdmin" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-2xl border border-blue-100 space-y-4">
+      <div class="flex items-center gap-2.5 text-[#0b4f9f]">
+        <span class="text-xl">🔐</span>
+        <h3 class="font-bold text-base">Acceso Administrador</h3>
+      </div>
+      <p class="text-xs text-slate-500">Ingresa la clave para habilitar la edición manual de la <strong>Hora Fin</strong>.</p>
+      <input id="inputAdminPass" type="password" inputmode="numeric" placeholder="Contraseña"
+        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-center text-base font-bold tracking-widest" />
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnCancelAdmin" type="button" class="py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
+        <button id="btnConfirmAdmin" type="button" class="py-2 rounded-xl bycare-gradient text-white text-xs font-bold">Desbloquear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Entrada Manual / Prueba QR -->
+  <div id="modalManualQR" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-blue-100 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-[#0b4f9f]">Pegar Contenido QR (8 líneas)</h3>
+        <button id="btnLoadSampleQR" type="button" class="text-[11px] font-semibold text-[#1565c0] underline">Cargar ejemplo</button>
+      </div>
+      <p class="text-xs text-slate-500">Formato: Servicio, Acompañante, Cliente, Recargo, Tipo(1-3), HoraInicio(HH:MM), Descuento, Tarifas(t1,t2,t3,neum,link).</p>
+      <textarea id="txtManualQR" rows="8" placeholder="1045&#10;Carlos Pérez&#10;Juan Gómez&#10;5000&#10;1&#10;08:15&#10;10&#10;30000,35000,40000,8000,5000"
+        class="w-full p-3 rounded-xl border border-slate-300 text-xs font-mono leading-relaxed"></textarea>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="btnCancelManualQR" type="button" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
+        <button id="btnProcessManualQR" type="button" class="py-2.5 rounded-xl bycare-gradient text-white text-xs font-bold">Procesar Datos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Div oculto requerido por html5-qrcode para escanear archivos estáticos -->
+  <div id="qrFileTemp" class="hidden"></div>
+
+  <script>
+    // Estado global equivalente a las variables globales de MIT App Inventor
+    const state = {
+      escaneo: [],
+      tarifas: [0, 0, 0, 0, 0], // [tarifa1, tarifa2, tarifa3, valorNeumatico, valorLinkCadena]
+      descuentoDecimal: 0,
+      duracionHoras: 0,
+      valorTotal: 0,
+      horaEditable: false,
+      lastSnapshot: null,
+      html5QrInstance: null,
+      cameraRunning: false
+    };
+
+    const ADMIN_PASS = "051012";
+
+    // Referencias DOM
+    const el = {
+      toast: document.getElementById("toastBanner"),
+      btnStartCamera: document.getElementById("btnStartCamera"),
+      btnStopCamera: document.getElementById("btnStopCamera"),
+      cameraWrapper: document.getElementById("cameraWrapper"),
+      inputNativePhoto: document.getElementById("inputNativePhoto"),
+      btnOpenManualQR: document.getElementById("btnOpenManualQR"),
+      modalManualQR: document.getElementById("modalManualQR"),
+      txtManualQR: document.getElementById("txtManualQR"),
+      btnLoadSampleQR: document.getElementById("btnLoadSampleQR"),
+      btnCancelManualQR: document.getElementById("btnCancelManualQR"),
+      btnProcessManualQR: document.getElementById("btnProcessManualQR"),
+
+      btnAdminLock: document.getElementById("btnAdminLock"),
+      lockIcon: document.getElementById("lockIcon"),
+      lockLabel: document.getElementById("lockLabel"),
+      modalAdmin: document.getElementById("modalAdmin"),
+      inputAdminPass: document.getElementById("inputAdminPass"),
+      btnCancelAdmin: document.getElementById("btnCancelAdmin"),
+      btnConfirmAdmin: document.getElementById("btnConfirmAdmin"),
+
+      ctServicio: document.getElementById("ctServicio"),
+      ctTipoServicio: document.getElementById("ctTipoServicio"),
+      badgeTipo: document.getElementById("badgeTipo"),
+      ctCliente: document.getElementById("ctCliente"),
+      ctAcompanante: document.getElementById("ctAcompanante"),
+      ctHoraInicio: document.getElementById("ctHoraInicio"),
+      ctHoraFin: document.getElementById("ctHoraFin"),
+      ctDuracion: document.getElementById("ctDuracion"),
+      ctTarifaAplicada: document.getElementById("ctTarifaAplicada"),
+      ctDescuento: document.getElementById("ctDescuento"),
+      ctRecargo: document.getElementById("ctRecargo"),
+      ctNeumaticos: document.getElementById("ctNeumaticos"),
+      ctLinkCadena: document.getElementById("ctLinkCadena"),
+      ctValorDisplay: document.getElementById("ctValorDisplay"),
+      alertaRecalculo: document.getElementById("alertaRecalculo"),
+      receiptTimestamp: document.getElementById("receiptTimestamp"),
+
+      boxRecargo: document.getElementById("boxRecargo"),
+      boxNeumaticos: document.getElementById("boxNeumaticos"),
+      boxLinkCadena: document.getElementById("boxLinkCadena"),
+      actionButtons: document.getElementById("actionButtons"),
+      btnRecalcular: document.getElementById("btnEscanearRecalcular"),
+      btnEnviar: document.getElementById("btnEnviar"),
+      receiptCard: document.getElementById("receiptCard")
+    };
+
+    // Utilidades de formato numérico estilo App Inventor (puntos de miles y apóstrofe de millones)
+    function cleanNumericString(val) {
+      if (val === null || val === undefined) return 0;
+      const cleaned = String(val).replace(/[.'$,\s%]/g, "");
+      const num = parseFloat(cleaned);
+      return isNaN(num) ? 0 : num;
+    }
+
+    function formatByCareNumber(num) {
+      const n = Math.round(Number(num) || 0);
+      const isNeg = n < 0;
+      const digits = Math.abs(n).toString();
+      let result = "";
+      let count = 0;
+      for (let i = digits.length - 1; i >= 0; i--) {
+        result = digits[i] + result;
+        count++;
+        if (i > 0 && count % 3 === 0) {
+          result = (count === 6 ? "'" : ".") + result;
+        }
+      }
+      return (isNeg ? "-" : "") + result;
+    }
+
+    function showToast(msg, type = "info") {
+      const styles = {
+        info: "bg-blue-50 text-[#0b4f9f] border-blue-200",
+        success: "bg-emerald-50 text-emerald-800 border-emerald-200",
+        warn: "bg-amber-50 text-amber-800 border-amber-200",
+        error: "bg-red-50 text-red-800 border-red-200"
+      };
+      el.toast.className = `rounded-xl px-4 py-3 text-xs font-medium border animate-fade ${styles[type] || styles.info}`;
+      el.toast.textContent = msg;
+      el.toast.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.toast.classList.add("hidden"), 6500);
+    }
+
+    function getCurrentHHMM() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    // Procesamiento exacto de las 8 líneas del QR de App Inventor
+    function processQRText(rawText) {
+      const lines = rawText.replace(/\r/g, "").split("\n").map(l => l.trim());
+      if (lines.length < 8) {
+        showToast(`QR inválido: se esperaban 8 líneas y se recibieron ${lines.length}.`, "error");
+        return;
+      }
+
+      state.escaneo = lines;
+      el.ctServicio.value = lines[0] || "";
+      el.ctAcompanante.value = lines[1] || "";
+      el.ctCliente.value = lines[2] || "";
+      el.ctRecargo.value = lines[3] ? formatByCareNumber(cleanNumericString(lines[3])) : "0";
+
+      const tipo = ["1", "2", "3"].includes(lines[4]) ? lines[4] : "1";
+      el.ctTipoServicio.value = tipo;
+      el.badgeTipo.textContent = `Tarifa ${tipo}`;
+
+      el.ctHoraInicio.value = lines[5] || "00:00";
+
+      // Normalizar descuento (acepta tanto 50 como 0.5)
+      const rawDesc = parseFloat(String(lines[6]).replace("%", "").replace(",", ".")) || 0;
+      state.descuentoDecimal = rawDesc > 1 ? rawDesc / 100 : rawDesc;
+
+      // Lista de tarifas (5 valores separados por coma)
+      const tarifasArr = (lines[7] || "").split(",").map(v => cleanNumericString(v));
+      state.tarifas = [
+        tarifasArr[0] || 0,
+        tarifasArr[1] || 0,
+        tarifasArr[2] || 0,
+        tarifasArr[3] || 0,
+        tarifasArr[4] || 0
+      ];
+
+      // Resetear extras
+      el.ctNeumaticos.value = "0";
+      el.ctLinkCadena.value = "0";
+
+      // Hora actual si no está en modo editable manual
+      if (!state.horaEditable) {
+        el.ctHoraFin.value = getCurrentHHMM();
+      } else if (!el.ctHoraFin.value) {
+        el.ctHoraFin.value = getCurrentHHMM();
+      }
+
+      const now = new Date();
+      el.receiptTimestamp.textContent = `Escaneado: ${now.toLocaleDateString()} ${getCurrentHHMM()}`;
+
+      calcularDuracion();
+      calcularValor();
+      showToast(`Servicio #${lines[0]} cargado correctamente.`, "success");
+    }
+
+    // Cálculo de duración con redondeo por cuartos de hora y tolerancia exacta de App Inventor
+    function calcularDuracion() {
+      const inicioParts = (el.ctHoraInicio.value || "0:0").split(":");
+      const finParts = (el.ctHoraFin.value || "0:0").split(":");
+
+      const hIni = parseInt(inicioParts[0], 10) || 0;
+      const mIni = parseInt(inicioParts[1], 10) || 0;
+      const hFin = parseInt(finParts[0], 10) || 0;
+      const mFin = parseInt(finParts[1], 10) || 0;
+
+      let totalMinIni = hIni * 60 + mIni;
+      let totalMinFin = hFin * 60 + mFin;
+
+      // Soporte cruce de medianoche
+      if (totalMinFin < totalMinIni) {
+        totalMinFin += 24 * 60;
+      }
+
+      const diffMin = totalMinFin - totalMinIni;
+      let horas = Math.floor(diffMin / 60);
+      const mins = diffMin % 60;
+
+      // Bloques de tolerancia de App Inventor:
+      // 0..2 -> .0 | 3..17 -> .25 | 18..32 -> .5 | 33..47 -> .75 | 48..59 -> +1.0
+      let fraccion = 0;
+      if (mins >= 48) {
+        horas += 1;
+        fraccion = 0;
+      } else if (mins >= 33) {
+        fraccion = 0.75;
+      } else if (mins >= 18) {
+        fraccion = 0.5;
+      } else if (mins >= 3) {
+        fraccion = 0.25;
+      }
+
+      state.duracionHoras = horas + fraccion;
+      el.ctDuracion.value = state.duracionHoras.toString();
+    }
+
+    // Cálculo de valor total replicando fórmula exacta de App Inventor
+    function calcularValor() {
+      if (!state.escaneo.length) {
+        showToast("Primero escanea o carga un código QR.", "warn");
+        return;
+      }
+
+      if (!state.horaEditable) {
+        el.ctHoraFin.value = getCurrentHHMM();
+      }
+      calcularDuracion();
+
+      const tipoIdx = (parseInt(el.ctTipoServicio.value, 10) || 1) - 1;
+      el.badgeTipo.textContent = `Tarifa ${tipoIdx + 1}`;
+      const tarifaBase = state.tarifas[tipoIdx] || 0;
+      const tarifaNeum = state.tarifas[3] || 0;
+      const tarifaLink = state.tarifas[4] || 0;
+
+      const recargo = cleanNumericString(el.ctRecargo.value);
+      const neumaticos = Math.max(0, parseInt(el.ctNeumaticos.value, 10) || 0);
+      const linkCadena = Math.max(0, parseInt(el.ctLinkCadena.value, 10) || 0);
+
+      // Fórmula: (Duración * Tarifa * (1 - Descuento)) + Recargo + (Neumáticos * Tarifa4) + (LinkCadena * Tarifa5)
+      const subtotalTiempo = state.duracionHoras * tarifaBase * (1 - state.descuentoDecimal);
+      const total = subtotalTiempo + recargo + (neumaticos * tarifaNeum) + (linkCadena * tarifaLink);
+
+      state.valorTotal = Math.round(total);
+
+      // Actualizar campos visuales
+      el.ctTarifaAplicada.value = `$ ${formatByCareNumber(tarifaBase)}`;
+      el.ctDescuento.value = `${Math.round(state.descuentoDecimal * 100)}%`;
+      el.ctRecargo.value = formatByCareNumber(recargo);
+      el.ctNeumaticos.value = neumaticos.toString();
+      el.ctLinkCadena.value = linkCadena.toString();
+      el.ctValorDisplay.textContent = `$ ${formatByCareNumber(state.valorTotal)}`;
+
+      // Guardar snapshot para validación (reemplaza Reloj2 de App Inventor sin falsos positivos)
+      state.lastSnapshot = {
+        tipo: el.ctTipoServicio.value,
+        horaFin: el.ctHoraFin.value,
+        recargo,
+        neumaticos,
+        linkCadena
+      };
+
+      el.alertaRecalculo.classList.add("hidden");
+      el.btnEnviar.disabled = false;
+    }
+
+    // Detectar cambios pendientes de recalcular (equivalente mejorado a Reloj2)
+    function checkDirtyState() {
+      if (!state.lastSnapshot) return;
+      const current = {
+        tipo: el.ctTipoServicio.value,
+        horaFin: el.ctHoraFin.value,
+        recargo: cleanNumericString(el.ctRecargo.value),
+        neumaticos: Math.max(0, parseInt(el.ctNeumaticos.value, 10) || 0),
+        linkCadena: Math.max(0, parseInt(el.ctLinkCadena.value, 10) || 0)
+      };
+
+      const changed =
+        current.tipo !== state.lastSnapshot.tipo ||
+        current.horaFin !== state.lastSnapshot.horaFin ||
+        current.recargo !== state.lastSnapshot.recargo ||
+        current.neumaticos !== state.lastSnapshot.neumaticos ||
+        current.linkCadena !== state.lastSnapshot.linkCadena;
+
+      if (changed) {
+        el.alertaRecalculo.classList.remove("hidden");
+        el.btnEnviar.disabled = true;
+      } else {
+        el.alertaRecalculo.classList.add("hidden");
+        el.btnEnviar.disabled = false;
+      }
+    }
+
+    [el.ctTipoServicio, el.ctHoraFin, el.ctRecargo, el.ctNeumaticos, el.ctLinkCadena].forEach(input => {
+      input.addEventListener("input", checkDirtyState);
+      input.addEventListener("change", checkDirtyState);
+    });
+
+    // --- GESTIÓN DE CÁMARA EN MÓVILES Y ESCRITORIO ---
+    async function stopCamera() {
+      if (state.html5QrInstance && state.cameraRunning) {
+        try {
+          await state.html5QrInstance.stop();
+          state.html5QrInstance.clear();
+        } catch (e) {
+          console.warn("Error deteniendo cámara:", e);
+        }
+      }
+      state.cameraRunning = false;
+      el.cameraWrapper.classList.add("hidden");
+    }
+
+    async function startCamera() {
+      if (state.cameraRunning) {
+        await stopCamera();
+        return;
+      }
+
+      if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        showToast("El navegador bloquea la cámara en vivo sin HTTPS. Usa el botón 'Foto / Galería' para abrir la cámara nativa.", "warn");
+        el.inputNativePhoto.click();
+        return;
+      }
+
+      el.cameraWrapper.classList.remove("hidden");
+
+      try {
+        if (!state.html5QrInstance) {
+          state.html5QrInstance = new Html5Qrcode("qrReader");
+        }
+
+        const config = { fps: 10, qrbox: { width: 230, height: 230 } };
+        const onSuccess = async (decodedText) => {
+          await stopCamera();
+          processQRText(decodedText);
+        };
+
+        // Intentar listar cámaras para elegir la trasera sin fallar por OverconstrainedError
+        let cameraIdOrConfig = { facingMode: "environment" };
+        try {
+          const cameras = await Html5Qrcode.getCameras();
+          if (cameras && cameras.length > 0) {
+            const backCam = cameras.find(c => /back|rear|trasera|environment/i.test(c.label));
+            cameraIdOrConfig = backCam ? backCam.id : cameras[cameras.length - 1].id;
+          }
+        } catch (_) {
+          // Si getCameras falla antes del permiso, usamos facingMode flexible
+        }
+
+        await state.html5QrInstance.start(cameraIdOrConfig, config, onSuccess, () => {});
+        state.cameraRunning = true;
+      } catch (err) {
+        el.cameraWrapper.classList.add("hidden");
+        state.cameraRunning = false;
+        showToast("No se pudo abrir la cámara web (permiso o vista embebida). Usa 'Foto / Galería' para usar la cámara nativa del celular.", "warn");
+      }
+    }
+
+    el.btnStartCamera.addEventListener("click", startCamera);
+    el.btnStopCamera.addEventListener("click", stopCamera);
+
+    // Lectura desde Foto Nativa del celular o imagen de galería
+    el.inputNativePhoto.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      await stopCamera();
+      showToast("Analizando imagen QR...", "info");
+
+      try {
+        const fileScanner = new Html5Qrcode("qrFileTemp");
+        const decodedText = await fileScanner.scanFile(file, true);
+        fileScanner.clear();
+        processQRText(decodedText);
+      } catch (err) {
+        showToast("No se detectó un código QR claro en la foto. Intenta acercar más el código.", "error");
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    // --- MODAL QR MANUAL ---
+    el.btnOpenManualQR.addEventListener("click", () => el.modalManualQR.classList.remove("hidden"));
+    el.btnCancelManualQR.addEventListener("click", () => el.modalManualQR.classList.add("hidden"));
+    el.btnLoadSampleQR.addEventListener("click", () => {
+      el.txtManualQR.value = "1048\nCarlos Ramírez\nAndrés Felipe Gómez\n5000\n1\n08:15\n10\n30000,35000,40000,8000,5000";
+    });
+    el.btnProcessManualQR.addEventListener("click", () => {
+      const val = el.txtManualQR.value.trim();
+      if (!val) return;
+      el.modalManualQR.classList.add("hidden");
+      processQRText(val);
+    });
+
+    // --- MODO ADMINISTRADOR (LongClick en Recalcular o Clic en Candado) ---
+    function openAdminModal() {
+      if (state.horaEditable) {
+        state.horaEditable = false;
+        el.ctHoraFin.readOnly = true;
+        el.ctHoraFin.classList.remove("bg-amber-50", "border-amber-400");
+        el.lockIcon.textContent = "🔒";
+        el.lockLabel.textContent = "Hora Fija";
+        showToast("Hora Fin bloqueada nuevamente.", "info");
+        return;
+      }
+      el.inputAdminPass.value = "";
+      el.modalAdmin.classList.remove("hidden");
+      setTimeout(() => el.inputAdminPass.focus(), 100);
+    }
+
+    el.btnAdminLock.addEventListener("click", openAdminModal);
+    el.btnCancelAdmin.addEventListener("click", () => el.modalAdmin.classList.add("hidden"));
+    el.btnConfirmAdmin.addEventListener("click", () => {
+      if (el.inputAdminPass.value === ADMIN_PASS) {
+        state.horaEditable = true;
+        el.ctHoraFin.readOnly = false;
+        el.ctHoraFin.classList.add("bg-amber-50", "border-amber-400");
+        el.lockIcon.textContent = "🔓";
+        el.lockLabel.textContent = "Hora Editable";
+        el.modalAdmin.classList.add("hidden");
+        showToast("Modo Admin activo: ya puedes editar Hora Fin (HH:MM).", "success");
+      } else {
+        showToast("Contraseña incorrecta.", "error");
+      }
+    });
+
+    // LongPress de 800ms en el botón Recalcular (igual que App Inventor)
+    let pressTimer = null;
+    el.btnRecalcular.addEventListener("pointerdown", () => {
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        openAdminModal();
+      }, 800);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(evt => {
+      el.btnRecalcular.addEventListener(evt, () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      });
+    });
+
+    el.btnRecalcular.addEventListener("click", () => {
+      calcularValor();
+    });
+
+    // --- GENERAR CAPTURA Y COMPARTIR COMPROBANTE (btnEnviar) ---
+    el.btnEnviar.addEventListener("click", async () => {
+      if (!state.escaneo.length) return;
+
+      const recargoVal = cleanNumericString(el.ctRecargo.value);
+      const neumVal = parseInt(el.ctNeumaticos.value, 10) || 0;
+      const linkVal = parseInt(el.ctLinkCadena.value, 10) || 0;
+
+      // Ocultar botones y campos opcionales en 0 igual que en App Inventor
+      el.actionButtons.classList.add("hidden");
+      if (recargoVal === 0) el.boxRecargo.classList.add("hidden");
+      if (neumVal === 0) el.boxNeumaticos.classList.add("hidden");
+      if (linkVal === 0) el.boxLinkCadena.classList.add("hidden");
+
+      try {
+        await new Promise(r => setTimeout(r, 80));
+        const canvas = await html2canvas(el.receiptCard, {
+          scale: 2,
+          backgroundColor: "#ffffff",
+          useCORS: true
+        });
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        const servicioNum = el.ctServicio.value || "SN";
+        const fileName = `Servicio_${servicioNum}.png`;
+        const file = new File([blob], fileName, { type: "image/png" });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: `Servicio ${servicioNum}`,
+            text: `Servicio ${servicioNum}`,
+            files: [file]
+          });
+        } else {
+          // Fallback: descarga directa de la imagen del comprobante
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fileName;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast(`Comprobante ${fileName} descargado.`, "success");
+        }
+      } catch (err) {
+        if (err && err.name !== "AbortError") {
+          showToast("No se pudo generar o compartir la captura.", "error");
+        }
+      } finally {
+        // Restaurar siempre los controles ocultos
+        el.actionButtons.classList.remove("hidden");
+        el.boxRecargo.classList.remove("hidden");
+        el.boxNeumaticos.classList.remove("hidden");
+        el.boxLinkCadena.classList.remove("hidden");
+      }
+    });
+  </script>
+</body>
+</html>
